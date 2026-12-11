@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>阿瓦隆发牌</title>
+<meta name="description" content="阿瓦隆身份发牌器，支持 5 到 10 人，房主发牌后大家扫码拿牌。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=ZCOOL+XiaoWei&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* 布局：手机单列，最上面是身份牌，其次选座，房主区和规则收在下面 */
+  color-scheme: dark;
+  --night:#10161d;      /* 页面底色，偏蓝的夜色 */
+  --panel:#1a232d;      /* 面板 */
+  --line:#2c3947;       /* 分隔线 */
+  --ink:#e9e4d6;        /* 正文，羊皮纸白 */
+  --dim:#8d99a6;        /* 次要文字 */
+  --gold:#d2a94e;       /* 强调：按钮、选中 */
+  --good:#5b9bd5;       /* 好人阵营 */
+  --evil:#d0514a;       /* 坏人阵营 */
+  --display:"ZCOOL XiaoWei","Songti SC","STSong","SimSun",serif;
+  --body:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--night);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.55;-webkit-text-size-adjust:100%}
+main{max-width:460px;margin:0 auto;padding:20px 16px 48px;display:flex;flex-direction:column;gap:22px}
+header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font-family:var(--display);font-weight:400;font-size:28px;margin:0;letter-spacing:.04em}
+h2{font-family:var(--display);font-weight:400;font-size:18px;margin:0 0 10px;color:var(--gold);letter-spacing:.06em}
+.status{font-size:13px;color:var(--dim);display:flex;align-items:center;gap:6px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--dim);flex:none}
+.status.on .dot{background:#5fbf7a}
+.status.off .dot{background:var(--gold)}
+
+/* 身份牌 */
+.card{width:100%;min-height:330px;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:inherit;padding:24px 20px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;cursor:pointer;position:relative;overflow:hidden}
+.card:disabled{cursor:default}
+.card:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.card.back{background:
+  repeating-linear-gradient(45deg,transparent 0 14px,rgba(210,169,78,.07) 14px 15px),
+  repeating-linear-gradient(-45deg,transparent 0 14px,rgba(210,169,78,.07) 14px 15px),
+  var(--panel);border-color:var(--gold)}
+.card.good{border-color:var(--good);box-shadow:inset 0 0 0 3px rgba(91,155,213,.18)}
+.card.evil{border-color:var(--evil);box-shadow:inset 0 0 0 3px rgba(208,81,74,.2)}
+.card .round{font-size:13px;color:var(--dim);letter-spacing:.1em}
+.card .big{font-family:var(--display);font-size:52px;line-height:1.1}
+.card .mid{font-family:var(--display);font-size:24px}
+.card .camp{font-size:13px;letter-spacing:.2em;padding:3px 12px;border-radius:99px;border:1px solid currentColor}
+.card.good .camp{color:var(--good)} .card.evil .camp{color:var(--evil)}
+.card .know{margin-top:6px;padding-top:14px;border-top:1px solid var(--line);width:100%;display:flex;flex-direction:column;gap:8px}
+.card .know .label{font-size:13px;color:var(--dim)}
+.card .know .names{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+.card .know .names span{font-size:19px;padding:4px 12px;border-radius:8px;background:rgba(255,255,255,.07)}
+.card .note{font-size:14px;color:var(--dim);max-width:30ch}
+.card .hint{font-size:13px;color:var(--dim)}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(210,169,78,.55)}100%{box-shadow:0 0 0 18px rgba(210,169,78,0)}}
+.card.fresh{animation:pulse 1s ease-out 2}
+@media (prefers-reduced-motion:reduce){.card.fresh{animation:none}}
+
+/* 选座 */
+.seats{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
+.seat{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 8px;min-height:46px;cursor:pointer;display:flex;align-items:center;gap:8px;text-align:left;overflow-wrap:anywhere}
+.seat i{font-style:normal;font-size:12px;color:var(--dim);flex:none;width:1.4em;text-align:center}
+.seat[aria-pressed="true"]{border-color:var(--gold);background:rgba(210,169,78,.14)}
+.seat[aria-pressed="true"] i{color:var(--gold)}
+.seat:disabled{cursor:default}
+.seat:disabled:not([aria-pressed="true"]){opacity:.4}
+.confirm{margin-top:10px;padding:14px;border:1px solid var(--gold);border-radius:12px;background:rgba(210,169,78,.08);display:flex;flex-direction:column;gap:12px}
+.confirm p{margin:0;font-size:15px}
+.confirm .row .btn{flex:1}
+.btn.gold{background:var(--gold);border-color:var(--gold);color:#1b1407;font-weight:600}
+.sub{font-size:13px;color:var(--dim);margin:8px 0 0}
+
+/* 表单和按钮 */
+.btn{font:inherit;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:10px 16px;min-height:46px;cursor:pointer}
+.btn.primary{background:var(--gold);border-color:var(--gold);color:#1b1407;font-weight:600;font-size:18px;width:100%}
+.btn.link{border:0;background:none;color:var(--dim);text-decoration:underline;padding:6px 0;min-height:0;align-self:flex-start}
+input[type=text]{font:inherit;color:var(--ink);background:var(--night);border:1px solid var(--line);border-radius:8px;padding:9px 10px;width:100%;min-width:0}
+.row{display:flex;gap:8px;align-items:center}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:14px}
+.field{display:flex;flex-direction:column;gap:8px}
+.field>span{font-size:13px;color:var(--dim)}
+.counts{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.counts button{font:inherit;font-variant-numeric:tabular-nums;color:var(--ink);background:var(--night);border:1px solid var(--line);border-radius:8px;min-height:44px;cursor:pointer}
+.counts button[aria-pressed="true"]{background:var(--gold);border-color:var(--gold);color:#1b1407;font-weight:600}
+.lineup{font-size:14px;margin:0;display:flex;flex-direction:column;gap:2px}
+.lineup .g b{color:var(--good);font-weight:600} .lineup .e b{color:var(--evil);font-weight:600}
+.names-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.names-grid label{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--dim)}
+.names-grid label span{flex:none;width:1.3em;text-align:center}
+.code{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.code b{font-family:var(--display);font-weight:400;font-size:40px;letter-spacing:.16em;color:var(--gold);font-variant-numeric:tabular-nums}
+.share{display:flex;flex-direction:column;gap:10px}
+.share canvas{background:#fff;border-radius:10px;width:min(100%,300px);height:auto;align-self:center;image-rendering:pixelated}
+.msg{font-size:14px;color:var(--dim);margin:0}
+.msg.warn{color:var(--gold)}
+details{border-top:1px solid var(--line);padding-top:12px}
+summary{cursor:pointer;color:var(--dim);font-size:14px}
+details>div{padding-top:12px;display:flex;flex-direction:column;gap:10px}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{padding:6px 4px;border-bottom:1px solid var(--line);text-align:center}
+th{color:var(--dim);font-weight:400}
+ul{margin:0;padding-left:1.2em;font-size:14px;color:var(--dim)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>阿瓦隆 · <span id="titleCount">七</span>人局</h1>
+  </header>
+
+  <section aria-label="我的身份牌">
+    <button class="card back" id="card" type="button" disabled></button>
+  </section>
+
+  <section>
+    <h2>我是谁</h2>
+    <div class="seats" id="seats"></div>
+    <div class="confirm" id="confirm" hidden>
+      <p id="confirmText"></p>
+      <div class="row">
+        <button class="btn" id="confirmNo" type="button">取消</button>
+        <button class="btn gold" id="confirmYes" type="button">确认，就是我</button>
+      </div>
+    </div>
+    <p class="sub" id="seatHint"></p>
+  </section>
+
+  <section class="panel" id="hostPanel" hidden>
+    <h2 style="margin:0">房主</h2>
+    <div class="field">
+      <span>人数</span>
+      <div class="counts" id="counts" role="group" aria-label="人数"></div>
+      <p class="lineup" id="lineup"></p>
+    </div>
+    <div class="field">
+      <span>名字（按座位顺序）</span>
+      <div class="names-grid" id="nameInputs"></div>
+    </div>
+    <button class="btn primary" id="dealBtn" type="button">发牌</button>
+    <div class="code" id="codeRow" hidden>
+      <span class="msg">本局局号</span><b id="codeShow"></b>
+    </div>
+    <div class="share" id="share" hidden>
+      <canvas id="qr" width="10" height="10" aria-label="本局二维码"></canvas>
+      <p class="msg">让大家扫这个码拿牌，每发一局扫一次。扫不了的人可以用下面的链接或局号。</p>
+      <div class="row">
+        <input type="text" id="linkBox" readonly aria-label="本局链接">
+        <button class="btn" id="copyBtn" type="button">复制</button>
+      </div>
+    </div>
+    <p class="msg" id="hostMsg">选好人数、填好名字，点发牌。再点一次就是重新发一局。</p>
+  </section>
+  <button class="btn link" id="hostToggle" type="button" hidden>我是房主</button>
+
+  <details id="manual">
+    <summary>扫不了码？输入局号</summary>
+    <div>
+      <p class="msg">问房主要五位数局号，输进来也能拿到这一局的牌，只是名字会显示成座位号。</p>
+      <div class="row">
+        <input type="text" id="codeInput" inputmode="numeric" maxlength="5" placeholder="五位局号" autocomplete="off" aria-label="五位局号">
+        <button class="btn" id="codeBtn" type="button">确定</button>
+      </div>
+      <p class="msg warn" id="codeMsg" hidden></p>
+    </div>
+  </details>
+
+  <details>
+    <summary id="refTitle">七人局速查</summary>
+    <div>
+      <table>
+        <tr><th>任务</th><td>一</td><td>二</td><td>三</td><td>四</td><td>五</td></tr>
+        <tr id="teamRow"><th>出征人数</th></tr>
+      </table>
+      <ul id="refList"></ul>
+    </div>
+  </details>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script>
+(function(){
+  "use strict";
+  /* 各人数的标准配置和每轮出征人数 */
+  var CONFIG = {
+    5:  {roles:["merlin","percival","loyal","morgana","assassin"], teams:[2,3,2,3,3]},
+    6:  {roles:["merlin","percival","loyal","loyal","morgana","assassin"], teams:[2,3,4,3,4]},
+    7:  {roles:["merlin","percival","loyal","loyal","morgana","assassin","oberon"], teams:[2,3,3,4,4]},
+    8:  {roles:["merlin","percival","loyal","loyal","loyal","morgana","assassin","minion"], teams:[3,4,4,5,5]},
+    9:  {roles:["merlin","percival","loyal","loyal","loyal","loyal","mordred","morgana","assassin"], teams:[3,4,4,5,5]},
+    10: {roles:["merlin","percival","loyal","loyal","loyal","loyal","mordred","morgana","assassin","oberon"], teams:[3,4,4,5,5]}
+  };
+  var NAME = {merlin:"梅林", percival:"派西维尔", loyal:"忠臣", morgana:"莫甘娜", assassin:"刺客", oberon:"奥伯伦", mordred:"莫德雷德", minion:"爪牙"};
+  var EVIL = ["morgana","assassin","oberon","mordred","minion"];
+  var CAMP = {good:"好人阵营", evil:"坏人阵营"};
+  var CN = {5:"五",6:"六",7:"七",8:"八",9:"九",10:"十"};
+  var MAX = 10;
+
+  /* 局号五位：第一位是人数（0 代表 10 人），后四位随机。同一个局号在每台手机上算出同一副牌 */
+  function validCode(c){ return typeof c === "string" && /^[05-9]\d{4}$/.test(c); }
+  function countOf(code){ var d = +code.charAt(0); return d === 0 ? 10 : d; }
+  function rng(seed){
+    var a = seed >>> 0;
+    return function(){
+      a = (a + 0x6D2B79F5) >>> 0;
+      var t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function dealFor(code){
+    var r = rng(Math.imul(parseInt(code,10) + 1, 2654435761));
+    var a = CONFIG[countOf(code)].roles.slice();
+    for (var i = a.length - 1; i > 0; i--){
+      var j = Math.floor(r() * (i + 1));
+      var t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+    return a;
+  }
+  function has(roles, r){ return roles.indexOf(r) >= 0; }
+  function seatsWhere(roles, test, except){
+    var out = [];
+    roles.forEach(function(r, i){ if (i !== except && test(r)) out.push(i); });
+    return out;
+  }
+  /* 这张牌的主人能看到什么 */
+  function view(roles, seat){
+    var role = roles[seat], evil = EVIL.indexOf(role) >= 0;
+    var v = {name:NAME[role], camp:evil ? "evil" : "good", label:null, seats:[], note:""};
+    if (role === "merlin"){
+      v.seats = seatsWhere(roles, function(r){ return EVIL.indexOf(r) >= 0 && r !== "mordred"; });
+      v.label = "这 " + v.seats.length + " 个人是坏人";
+      v.note = has(roles,"mordred") ? "还有一个坏人莫德雷德，你看不到他。别让刺客看出你是梅林。" : "你认得出所有坏人，但别让刺客看出你是梅林。";
+    } else if (role === "percival"){
+      v.seats = seatsWhere(roles, function(r){ return r === "merlin" || r === "morgana"; });
+      v.label = "梅林和莫甘娜就是这两个人";
+      v.note = "分清谁是真梅林，保护他。";
+    } else if (role === "loyal"){
+      v.note = "你没有任何信息，靠发言和投票找出坏人。";
+    } else if (role === "oberon"){
+      v.note = "你是坏人，但你不认识队友，队友也不认识你。";
+    } else {
+      v.seats = seatsWhere(roles, function(r){ return EVIL.indexOf(r) >= 0 && r !== "oberon"; }, seat);
+      v.label = v.seats.length > 1 ? "你的坏人队友" : "你的坏人队友";
+      var tips = {
+        morgana:"派西维尔分不清你和梅林，假装成梅林。",
+        assassin:"好人成功三次后由你刺杀梅林。",
+        mordred:"梅林看不到你，放心装好人。",
+        minion:"配合队友让任务失败。"
+      };
+      v.note = tips[role] + (has(roles,"oberon") ? "还有一个队友奥伯伦，你不知道是谁。" : "");
+    }
+    return v;
+  }
+  function newCode(n, prev){
+    var c;
+    do {
+      var x;
+      try { var b = new Uint32Array(1); crypto.getRandomValues(b); x = b[0] % 10000; }
+      catch(e){ x = Math.floor(Math.random() * 10000); }
+      c = String(n % 10) + ("000" + x).slice(-4);
+    } while (c === prev);
+    return c;
+  }
+
+  /* ---- 状态 ---- */
+  function defaultNames(n){ var a = []; for (var i = 1; i <= n; i++) a.push(i + "号玩家"); return a; }
+  function cleanNames(v, n){
+    return defaultNames(n).map(function(def, i){
+      var s = Array.isArray(v) && typeof v[i] === "string" ? v[i].trim().slice(0, 12) : "";
+      return s || def;
+    });
+  }
+  function load(key){ try { return localStorage.getItem(key); } catch(e){ return null; } }
+  function save(key, val){ try { localStorage.setItem(key, val); } catch(e){} }
+
+  var state = {
+    n: 7,            // 当前这局的人数
+    names: defaultNames(7),
+    code: null,      // 当前局号
+    round: null,     // 第几局（联网时才有）
+    sid: null,       // 选座批次：房主解锁或换人数时更换，锁定只在同一批次内有效
+    seat: null,      // 我锁定的座位，从 0 开始
+    pending: null,   // 点了名字、还没确认的座位
+    open: false,     // 牌是否翻开
+    live: false      // 是否收到过联网数据
+  };
+  var hostN = parseInt(load("avalon.hostN"), 10);
+  if (!CONFIG[hostN]) hostN = 7;
+
+  /* ---- 选座锁定：确认后这台手机和这个账号只能看这一张牌 ---- */
+  var acct = null, lockRef = null;   // 账号里存的锁（登录后才有）
+  function lockKey(){ return state.sid ? "s:" + state.sid : (state.code ? "c:" + state.code : null); }
+  function validLock(o){ return o && typeof o.key === "string" && typeof o.seat === "number" && o.seat >= 0 && o.seat < MAX ? {key:o.key, seat:Math.floor(o.seat)} : null; }
+  /* 本机按批次/局号记住选过的座位，换一个局号再换回来也不能改选 */
+  function localLocks(){ try { var a = JSON.parse(load("avalon.locks") || "[]"); return Array.isArray(a) ? a.map(validLock).filter(Boolean) : []; } catch(e){ return []; } }
+  var memLocks = localLocks();
+  function localLock(k){ for (var i = 0; i < memLocks.length; i++) if (memLocks[i].key === k) return memLocks[i]; return null; }
+  function syncSeat(){
+    var k = lockKey(), l = acct && acct.key === k ? acct : localLock(k);
+    state.seat = k && l && l.key === k && l.seat < state.n ? l.seat : null;
+    if (state.seat != null) state.pending = null;
+  }
+  function claim(i){
+    var k = lockKey();
+    if (!k || state.seat != null) return;
+    var o = {key:k, seat:i};
+    memLocks.push(o); memLocks = memLocks.slice(-40);
+    save("avalon.locks", JSON.stringify(memLocks));
+    save("avalon.lastSeat", String(i));
+    acct = o;
+    if (lockRef) lockRef.set({key:k, seat:i, at:Date.now()}).catch(function(){});
+    state.seat = i; state.pending = null; state.open = false;
+    renderSeats(); renderCard(true);
+  }
+  function newSid(){
+    try { var b = new Uint32Array(2); crypto.getRandomValues(b); return b[0].toString(36) + b[1].toString(36); }
+    catch(e){ return Math.random().toString(36).slice(2) + Date.now().toString(36); }
+  }
+
+  var $ = function(id){ return document.getElementById(id); };
+  var card = $("card"), seatsEl = $("seats");
+
+  function el(tag, cls, text){
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function mySeat(){ return state.seat != null && state.seat < state.n ? state.seat : null; }
+
+  function lineupText(n){
+    var good = {}, evil = {}, g = 0, e = 0;
+    CONFIG[n].roles.forEach(function(r){
+      if (EVIL.indexOf(r) >= 0){ evil[r] = (evil[r] || 0) + 1; e++; } else { good[r] = (good[r] || 0) + 1; g++; }
+    });
+    function join(o){ return Object.keys(o).map(function(r){ return NAME[r] + (o[r] > 1 ? " ×" + o[r] : ""); }).join("、"); }
+    return {g:g, e:e, good:join(good), evil:join(evil)};
+  }
+
+  function renderRef(){
+    var n = state.code ? state.n : hostN, cfg = CONFIG[n], L = lineupText(n);
+    $("titleCount").textContent = CN[n];
+    $("refTitle").textContent = CN[n] + "人局速查";
+    var row = $("teamRow");
+    while (row.children.length > 1) row.removeChild(row.lastChild);
+    cfg.teams.forEach(function(t){ row.appendChild(el("td", null, String(t))); });
+    var ul = $("refList"); ul.textContent = "";
+    [
+      L.g + " 好人：" + L.good,
+      L.e + " 坏人：" + L.evil,
+      n >= 7 ? "第四个任务要出现两张失败才算失败，其余一张就失败。" : "每个任务只要出现一张失败就算失败。",
+      "好人先成功三次后，刺客可以刺杀一人，刺中梅林则坏人翻盘。"
+    ].forEach(function(t){ ul.appendChild(el("li", null, t)); });
+  }
+
+  function renderSeats(){
+    seatsEl.textContent = "";
+    var me = mySeat(), canPick = !!lockKey() && me == null;
+    state.names.forEach(function(name, i){
+      var b = el("button", "seat");
+      b.type = "button";
+      b.disabled = !canPick;
+      b.setAttribute("aria-pressed", String(me === i || (me == null && state.pending === i)));
+      b.appendChild(el("i", null, String(i + 1)));
+      b.appendChild(el("span", null, name));
+      b.addEventListener("click", function(){
+        if (!lockKey() || mySeat() != null) return;
+        state.pending = i; renderSeats();
+      });
+      seatsEl.appendChild(b);
+    });
+    var showConfirm = canPick && state.pending != null && state.pending < state.n;
+    $("confirm").hidden = !showConfirm;
+    if (showConfirm) $("confirmText").textContent = "你是「" + state.names[state.pending] + "」吗？确认后这台手机这一局只能看这一张牌，不能再换。";
+    $("seatHint").textContent = !lockKey() ? "房主发牌后才能选名字。"
+      : me != null ? "已锁定为「" + state.names[me] + "」，这一局不能再换。"
+      : "点自己的名字并确认。确认后就锁定，不能再换。";
+  }
+  $("confirmNo").addEventListener("click", function(){ state.pending = null; renderSeats(); });
+  $("confirmYes").addEventListener("click", function(){ if (state.pending != null) claim(state.pending); });
+
+  function renderCard(fresh){
+    card.textContent = "";
+    card.className = "card back";
+    card.removeAttribute("aria-label");
+    var me = mySeat();
+    var roundText = state.round ? "第 " + state.round + " 局 · 局号 " + state.code : (state.code ? "局号 " + state.code : "");
+    if (!state.code){
+      card.disabled = true;
+      card.appendChild(el("div", "mid", "等房主发牌"));
+      card.appendChild(el("div", "hint", "扫房主手机上的二维码拿牌"));
+      return;
+    }
+    if (me == null){
+      card.disabled = true;
+      card.appendChild(el("div", "round", roundText));
+      card.appendChild(el("div", "mid", "牌已发好"));
+      card.appendChild(el("div", "hint", "在下面点自己的名字并确认，就能拿牌"));
+      return;
+    }
+    card.disabled = false;
+    if (!state.open){
+      card.appendChild(el("div", "round", roundText));
+      card.appendChild(el("div", "mid", state.names[me] + " 的身份牌"));
+      card.appendChild(el("div", "hint", "挡好屏幕，点一下翻开"));
+      card.setAttribute("aria-label", "翻开我的身份牌");
+      if (fresh){ void card.offsetWidth; card.classList.add("fresh"); }
+      return;
+    }
+    var v = view(dealFor(state.code), me);
+    card.className = "card " + v.camp;
+    card.setAttribute("aria-label", "盖上身份牌");
+    card.appendChild(el("div", "round", roundText));
+    card.appendChild(el("div", "big", v.name));
+    card.appendChild(el("div", "camp", CAMP[v.camp]));
+    if (v.label && v.seats.length){
+      var box = el("div", "know");
+      box.appendChild(el("div", "label", v.label));
+      var ns = el("div", "names");
+      v.seats.forEach(function(s){ ns.appendChild(el("span", null, state.names[s])); });
+      box.appendChild(ns);
+      card.appendChild(box);
+    }
+    card.appendChild(el("div", "note", v.note));
+    card.appendChild(el("div", "hint", "看完点一下盖上"));
+  }
+  card.addEventListener("click", function(){
+    if (card.disabled) return;
+    state.open = !state.open;
+    renderCard(false);
+  });
+
+  function applyDeal(code, round, names, sid){
+    var changed = code !== state.code || round !== state.round, before = state.seat;
+    var n = countOf(code);
+    if (names || n !== state.n) state.names = cleanNames(names || state.names, n);
+    state.n = n; state.code = code; state.round = round || null; state.sid = sid || null;
+    syncSeat();
+    if (state.seat == null && state.pending == null && changed){
+      var last = parseInt(load("avalon.lastSeat"), 10);
+      if (last >= 0 && last < n) state.pending = last;
+    }
+    if (state.pending != null && state.pending >= n) state.pending = null;
+    if (changed || state.seat !== before) state.open = false;
+    renderSeats(); renderCard(changed); renderRef();
+    $("codeShow").textContent = code;
+    $("codeRow").hidden = false;
+  }
+
+  /* ---- 手动局号 ---- */
+  function submitCode(){
+    var v = $("codeInput").value.trim(), m = $("codeMsg");
+    if (!validCode(v)){
+      m.textContent = "局号是五位数字，例如 70427。再跟房主核对一下。"; m.hidden = false; return;
+    }
+    m.hidden = true;
+    if (v === state.code) applyDeal(v, state.round, null, state.sid);
+    else applyDeal(v, null, null, null);
+    $("manual").open = false;
+    card.scrollIntoView({block:"start", behavior:"smooth"});
+  }
+  $("codeBtn").addEventListener("click", submitCode);
+  $("codeInput").addEventListener("keydown", function(e){ if (e.key === "Enter") submitCode(); });
+
+  /* ---- 房主 ---- */
+  var nameInputs = [], countBtns = {};
+  function renderHostCount(){
+    Object.keys(countBtns).forEach(function(k){ countBtns[k].setAttribute("aria-pressed", String(+k === hostN)); });
+    nameInputs.forEach(function(inp, i){ inp.parentNode.hidden = i >= hostN; });
+    var L = lineupText(hostN), p = $("lineup");
+    p.textContent = "";
+    var g = el("span", "g"); g.appendChild(el("b", null, L.g + " 好人")); g.appendChild(document.createTextNode("　" + L.good));
+    var e = el("span", "e"); e.appendChild(el("b", null, L.e + " 坏人")); e.appendChild(document.createTextNode("　" + L.evil));
+    p.appendChild(g); p.appendChild(e);
+    if (!state.code) renderRef();
+  }
+  (function buildHost(){
+    var saved = null;
+    try { saved = JSON.parse(load("avalon7.hostNames") || "null"); } catch(e){}
+    var cbox = $("counts");
+    Object.keys(CONFIG).forEach(function(k){
+      var b = el("button", null, k + " 人");
+      b.type = "button";
+      b.addEventListener("click", function(){ hostN = +k; save("avalon.hostN", k); renderHostCount(); });
+      countBtns[k] = b; cbox.appendChild(b);
+    });
+    var box = $("nameInputs");
+    for (var i = 0; i < MAX; i++){
+      var lab = el("label");
+      lab.appendChild(el("span", null, String(i + 1)));
+      var inp = document.createElement("input");
+      inp.type = "text"; inp.id = "name" + i; inp.maxLength = 12;
+      inp.placeholder = (i + 1) + "号玩家"; inp.autocomplete = "off";
+      if (Array.isArray(saved) && typeof saved[i] === "string") inp.value = saved[i];
+      lab.appendChild(inp); box.appendChild(lab);
+      nameInputs.push(inp);
+    }
+  })();
+  function showHost(){
+    $("hostPanel").hidden = false; $("hostToggle").hidden = true;
+    if (state.code) showShare(linkFor(state.code, state.round || 1, state.names));
+  }
+  $("hostToggle").addEventListener("click", showHost);
+
+  /* 一局的全部信息放在链接的 # 后面：局号.第几局.名字 */
+  function b64url(str){
+    var bytes = new TextEncoder().encode(str), bin = "";
+    for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+  function unb64url(t){
+    t = t.replace(/-/g, "+").replace(/_/g, "/");
+    while (t.length % 4) t += "=";
+    var bin = atob(t), bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder().decode(bytes);
+  }
+  function linkFor(code, round, names){
+    return location.href.split("#")[0] + "#" + code + "." + round + "." + b64url(names.join("\n"));
+  }
+  function parseHash(){
+    var h = location.hash.slice(1).split(".");
+    if (!validCode(h[0])) return null;
+    var round = parseInt(h[1], 10), names = null;
+    try { if (h[2]) names = unb64url(h[2]).split("\n"); } catch(e){}
+    return {code:h[0], round:round > 0 ? round : null, names:names};
+  }
+  function drawQR(text){
+    var cv = $("qr");
+    if (typeof qrcode !== "function"){ cv.hidden = true; return; }
+    try {
+      var q = qrcode(0, "L"); q.addData(text, "Byte"); q.make();
+      var n = q.getModuleCount(), quiet = 4, scale = Math.max(3, Math.ceil(600 / (n + quiet * 2)));
+      cv.width = cv.height = (n + quiet * 2) * scale;
+      var ctx = cv.getContext("2d");
+      ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, cv.width, cv.height);
+      ctx.fillStyle = "#000";
+      for (var r = 0; r < n; r++) for (var c = 0; c < n; c++)
+        if (q.isDark(r, c)) ctx.fillRect((c + quiet) * scale, (r + quiet) * scale, scale, scale);
+      cv.hidden = false;
+    } catch(e){ cv.hidden = true; }
+  }
+  function showShare(link){
+    $("share").hidden = false;
+    $("linkBox").value = link;
+    drawQR(link);
+  }
+  $("copyBtn").addEventListener("click", function(){
+    var box = $("linkBox"), btn = $("copyBtn");
+    function done(ok){ btn.textContent = ok ? "已复制" : "长按链接复制"; setTimeout(function(){ btn.textContent = "复制"; }, 1800); }
+    box.focus(); box.select();
+    try { navigator.clipboard.writeText(box.value).then(function(){ done(true); }, function(){ done(false); }); }
+    catch(e){ done(false); }
+  });
+
+  $("dealBtn").addEventListener("click", function(){
+    var raw = nameInputs.map(function(i){ return i.value.trim().slice(0, 12); });
+    save("avalon7.hostNames", JSON.stringify(raw));
+    var names = cleanNames(raw, hostN);
+    var code = newCode(hostN, state.code);
+    var round = (state.round || 0) + 1;
+    applyDeal(code, round, names, null);
+    var link = linkFor(code, round, names);
+    try { history.replaceState(null, "", link); } catch(e){}
+    showShare(link);
+    $("hostMsg").textContent = "第 " + round + " 局（" + hostN + " 人）已发好。大家扫完码后，你自己也在上面点名字拿牌。";
+  });
+
+  renderHostCount(); renderSeats(); renderCard(false); renderRef();
+
+  function fromHash(){
+    var d = parseHash();
+    if (d && !(d.code === state.code && d.round === state.round)) applyDeal(d.code, d.round, d.names, null);
+  }
+  fromHash();
+  window.addEventListener("hashchange", fromHash);
+  $("hostToggle").hidden = !$("hostPanel").hidden;
+})();
+</script>
+</body>
+</html>
